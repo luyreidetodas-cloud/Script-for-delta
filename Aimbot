@@ -1,0 +1,218 @@
+-- ESP DE DEBUG COM TIMES
+-- HUD ARRASTÁVEL + BOTÃO + CONTAGEM
+-- LocalScript | StarterPlayerScripts
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+if not LocalPlayer.Character then
+	LocalPlayer.CharacterAdded:Wait()
+end
+
+local ESP_NAME = "ESP_Highlight"
+local espAtivo = false
+
+-- ===== FUNÇÕES ESP =====
+local function limparESP()
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr.Character then
+			local h = plr.Character:FindFirstChild(ESP_NAME)
+			if h then h:Destroy() end
+		end
+	end
+end
+
+local function aplicarESP()
+	limparESP()
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if
+			plr ~= LocalPlayer
+			and plr.Team
+			and LocalPlayer.Team
+			and plr.Team ~= LocalPlayer.Team
+			and plr.Character
+		then
+			local h = Instance.new("Highlight")
+			h.Name = ESP_NAME
+			h.FillColor = Color3.fromRGB(255, 0, 0)
+			h.OutlineColor = Color3.fromRGB(255, 255, 255)
+			h.FillTransparency = 0.55
+			h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			h.Parent = plr.Character
+		end
+	end
+end
+
+-- ===== GUI =====
+local gui = Instance.new("ScreenGui")
+gui.Name = "ESP_GUI"
+gui.ResetOnSpawn = false
+gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 240, 0, 120)
+frame.Position = UDim2.new(0.5, -120, 0.45, 0)
+frame.BackgroundColor3 = Color3.fromRGB(25,25,25)
+frame.BorderSizePixel = 0
+frame.Parent = gui
+
+-- título (serve pra arrastar)
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 35)
+title.BackgroundColor3 = Color3.fromRGB(35,35,35)
+title.TextColor3 = Color3.new(1,1,1)
+title.TextScaled = true
+title.Text = "ESP INICIANDO..."
+title.Parent = frame
+
+-- botão
+local button = Instance.new("TextButton")
+button.Size = UDim2.new(1, -20, 0, 45)
+button.Position = UDim2.new(0, 10, 0, 60)
+button.BackgroundColor3 = Color3.fromRGB(45,45,45)
+button.TextColor3 = Color3.new(1,1,1)
+button.TextScaled = true
+button.Text = "ATIVAR ESP"
+button.Visible = false
+button.Parent = frame
+
+-- ===== CONTAGEM =====
+for i = 5, 1, -1 do
+	title.Text = "carregando bypass" .. i
+	task.wait(1)
+end
+
+title.Text = "ESP DEBUG"
+button.Visible = true
+
+-- ===== BOTÃO =====
+button.Activated:Connect(function()
+	espAtivo = not espAtivo
+	if espAtivo then
+		button.Text = "DESATIVAR ESP"
+		aplicarESP()
+	else
+		button.Text = "ATIVAR ESP"
+		limparESP()
+	end
+end)
+
+-- ===== HUD ARRASTÁVEL =====
+local dragging = false
+local dragStart, startPos
+
+title.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+	or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = frame.Position
+	end
+end)
+
+title.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+	or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+	end
+end)
+
+UIS.InputChanged:Connect(function(input)
+	if dragging and
+		(input.UserInputType == Enum.UserInputType.MouseMovement
+		or input.UserInputType == Enum.UserInputType.Touch) then
+
+		local delta = input.Position - dragStart
+		frame.Position = UDim2.new(
+			startPos.X.Scale,
+			startPos.X.Offset + delta.X,
+			startPos.Y.Scale,
+			startPos.Y.Offset + delta.Y
+		)
+	end
+end)
+
+-- ===== ATUALIZA =====
+Players.PlayerAdded:Connect(function(plr)
+	plr.CharacterAdded:Connect(function()
+		if espAtivo then
+			task.wait(0.4)
+			aplicarESP()
+		end
+	end)
+end)
+
+LocalPlayer:GetPropertyChangedSignal("Team"):Connect(function()
+	if espAtivo then
+		task.wait(0.2)
+		aplicarESP()
+	end
+end)
+
+print("✅ ESP DEBUG PRONTO (HUD ARRASTÁVEL)")-- ===== AIM ASSIST FORTE (DEBUG) =====
+
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Camera = workspace.CurrentCamera
+
+local AIM_ATIVO = true
+local AIM_FOV = 250            -- quanto maior, mais forte
+local AIM_STRENGTH = 0.35      -- 0.1 fraco | 0.3 forte | 0.5 quase aimbot
+
+-- pega inimigo mais próximo da mira
+local function getClosestEnemy()
+	local closest
+	local shortest = AIM_FOV
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if
+			plr ~= LocalPlayer
+			and plr.Team
+			and LocalPlayer.Team
+			and plr.Team ~= LocalPlayer.Team
+			and plr.Character
+			and plr.Character:FindFirstChild("HumanoidRootPart")
+		then
+			local pos, onScreen = Camera:WorldToViewportPoint(
+				plr.Character.HumanoidRootPart.Position
+			)
+
+			if onScreen then
+				local dist = (
+					Vector2.new(pos.X, pos.Y)
+					- Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+				).Magnitude
+
+				if dist < shortest then
+					shortest = dist
+					closest = plr.Character.HumanoidRootPart
+				end
+			end
+		end
+	end
+
+	return closest
+end
+
+-- ativa quando segura o botão
+RunService.RenderStepped:Connect(function()
+	if not AIM_ATIVO then return end
+
+	-- Mouse1 ou toque pressionado
+	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+	or UserInputService.TouchEnabled then
+
+		local target = getClosestEnemy()
+		if target then
+			local camCF = Camera.CFrame
+			local lookDir = (target.Position - camCF.Position).Unit
+			local newLook = camCF.LookVector:Lerp(lookDir, AIM_STRENGTH)
+
+			Camera.CFrame = CFrame.new(
+				camCF.Position,
+				camCF.Position + newLook
+			)
+		end
+	end
